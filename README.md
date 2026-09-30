@@ -94,3 +94,9 @@ The same four tools are exposed as an MCP server for external MCP clients
 ```bash
 python -m app.mcp_server
 ```
+
+## Run tracing
+
+Every `/query` and `/agent/chat` call appends a structured JSON record
+(retrieved chunks, tool calls, latencies, final answer) to `runs/<date>.jsonl`
+— no external service required. Set `LANGCHAIN_API_KEY` in `.env` to
