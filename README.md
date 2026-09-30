@@ -58,3 +58,9 @@ Then open:
 > **macOS tip:** running Ollama natively (`brew install ollama`, then `ollama
 > serve`) is noticeably faster than the containerized `ollama` service since
 > it gets Metal acceleration. If you do that, stop the `ollama` service in
+> compose and set `OLLAMA_BASE_URL=http://host.docker.internal:11434` in `.env`.
+
+## Local dev (no Docker for the backend)
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
