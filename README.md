@@ -22,3 +22,9 @@ inference, and observability, all running fully offline via Ollama.
                  └─────────────┘               │ similarity search
                                                 ▼
                                         ┌───────────────┐
+                                        │ Cross-encoder │
+                                        │   reranker    │
+                                        └──────┬────────┘
+                                               ▼
+        FastAPI  ── /query ─────────►  Grounded QA (Ollama, JSON + Pydantic,
+                                        citations)
