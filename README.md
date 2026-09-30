@@ -34,3 +34,9 @@ inference, and observability, all running fully offline via Ollama.
                                         └─ also exposed via MCP (mcp_server.py)
                                         └─ every run logged to runs/*.jsonl
 
+        Streamlit UI ── talks to FastAPI, shows answers + citations + tool calls
+```
+
+## Tech stack
+Python, FastAPI, Pydantic v2, LangChain + LangGraph, Ollama (local LLM +
+embeddings), Qdrant (vector DB), a small HF `sentence-transformers`
