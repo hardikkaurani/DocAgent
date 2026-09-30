@@ -64,3 +64,9 @@ Then open:
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements-dev.txt
+docker compose up -d qdrant ollama   # or run both natively
+./scripts/pull_ollama_models.sh
+uvicorn app.main:app --reload
+# in another terminal:
+streamlit run streamlit_app/app.py
