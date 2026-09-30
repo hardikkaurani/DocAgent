@@ -70,3 +70,9 @@ docker compose up -d qdrant ollama   # or run both natively
 uvicorn app.main:app --reload
 # in another terminal:
 streamlit run streamlit_app/app.py
+```
+
+Requires `tesseract` and `poppler` on PATH for OCR (`brew install tesseract
+poppler` on macOS).
+
+## API
