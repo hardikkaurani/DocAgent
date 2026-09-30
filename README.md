@@ -28,3 +28,9 @@ inference, and observability, all running fully offline via Ollama.
                                                ▼
         FastAPI  ── /query ─────────►  Grounded QA (Ollama, JSON + Pydantic,
                                         citations)
+                 ── /agent/chat ────►  LangGraph ReAct agent
+                                        tools: retrieve_documents, calculator,
+                                        web_search (Tavily), ocr_scan
+                                        └─ also exposed via MCP (mcp_server.py)
+                                        └─ every run logged to runs/*.jsonl
+
