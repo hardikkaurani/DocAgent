@@ -76,3 +76,9 @@ Requires `tesseract` and `poppler` on PATH for OCR (`brew install tesseract
 poppler` on macOS).
 
 ## API
+
+- `POST /ingest` — multipart file upload (`pdf`, `png/jpg/tiff/bmp`, `txt/md`).
+  Scanned PDF pages and images are OCR'd automatically. Returns `doc_id`.
+- `POST /query` — `{"question": "...", "doc_id": "optional"}` → grounded,
+  Pydantic-validated answer with citations (`AnswerResponse`). No tool use.
+- `POST /agent/chat` — `{"message": "...", "doc_id": "optional"}` → LangGraph
