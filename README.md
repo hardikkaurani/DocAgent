@@ -16,3 +16,9 @@ inference, and observability, all running fully offline via Ollama.
 
 ```
                  ┌─────────────┐        ┌──────────────┐
+ PDF/image/text →│  Ingestion  │→ chunks→│   Qdrant     │
+                 │ (OCR via    │        │ (vector DB)  │
+                 │  Tesseract) │        └──────┬───────┘
+                 └─────────────┘               │ similarity search
+                                                ▼
+                                        ┌───────────────┐
