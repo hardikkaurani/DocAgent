@@ -100,3 +100,24 @@ python -m app.mcp_server
 Every `/query` and `/agent/chat` call appends a structured JSON record
 (retrieved chunks, tool calls, latencies, final answer) to `runs/<date>.jsonl`
 — no external service required. Set `LANGCHAIN_API_KEY` in `.env` to
+additionally send traces to LangSmith.
+
+## Tests
+
+```bash
+pytest                 # unit tests always run; live-service API test
+                        # auto-skips unless Qdrant + Ollama are reachable
+```
+
+## Notes on deviations from a pure Ollama stack
+
+- **Reranking** uses a small local HF cross-encoder
+  (`cross-encoder/ms-marco-MiniLM-L-6-v2`) since Ollama has no reranking model
+  type — it's a separate, tiny CPU model, not a generation backend.
+- **Web search** (`web_search` tool) uses Tavily and requires `TAVILY_API_KEY`
+  in `.env`; without it the tool reports itself unavailable and the agent
+  falls back to documents/general knowledge.
+
+## License
+
+MIT
