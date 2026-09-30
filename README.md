@@ -4,3 +4,9 @@
 
 An end-to-end retrieval-augmented generation (RAG) pipeline plus a tool-using
 LangGraph agent over your own documents. Upload PDFs, scanned images, or text
+files; DocAgent chunks and embeds them into Qdrant, retrieves and reranks
+relevant context, and answers with citations — either via a simple grounded
+QA endpoint, or via an agent that can also call a calculator, search the web,
+and OCR documents on demand.
+
+Built for ML/GenAI engineer portfolios: RAG, agents, Document AI, local
