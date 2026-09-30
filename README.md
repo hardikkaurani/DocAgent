@@ -5,7 +5,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/hardikkaurani/DocAgent">GitHub</a>
+  A local-first document AI system that ingests your files, retrieves grounded evidence, reranks it, and lets an agent reason across retrieval, calculation, web search, and OCR.
+</p>
+
+<p align="center">
+  <a href="https://github.com/hardikkaurani/DocAgent">Repository</a>
   ·
   <a href="https://github.com/hardikkaurani/DocAgent/issues">Issues</a>
   ·
@@ -16,8 +20,10 @@
   <img src="https://img.shields.io/badge/Python-3.x-3776AB?style=flat-square&logo=python&logoColor=white" />
   <img src="https://img.shields.io/badge/FastAPI-005571?style=flat-square&logo=fastapi&logoColor=white" />
   <img src="https://img.shields.io/badge/LangGraph-Agentic%20RAG-1C3C3C?style=flat-square" />
+  <img src="https://img.shields.io/badge/Ollama-Local%20LLM-000000?style=flat-square" />
   <img src="https://img.shields.io/badge/Qdrant-Vector%20DB-DC244C?style=flat-square" />
   <img src="https://img.shields.io/badge/MCP-FastMCP-000000?style=flat-square" />
+  <img src="https://img.shields.io/badge/Streamlit-UI-FF4B4B?style=flat-square&logo=streamlit&logoColor=white" />
   <img src="https://img.shields.io/badge/Docker-Containerized-2496ED?style=flat-square&logo=docker&logoColor=white" />
 </p>
 
@@ -25,17 +31,19 @@
 
 ## Overview
 
-**DocAgent** is an agentic document intelligence platform built by **Hardik Kaurani** for combining **Retrieval-Augmented Generation (RAG)**, **tool-using agents**, and **Model Context Protocol (MCP)** into a single document workflow.
+**DocAgent** is a document intelligence platform built by **Hardik Kaurani** around three ideas:
 
-The system allows users to ingest documents, retrieve relevant evidence, rerank results, generate grounded answers, and delegate tasks to a LangGraph agent that can use document retrieval, web search, calculation, and OCR tools.
+1. **RAG for grounded document answers**
+2. **LangGraph for tool-using agent workflows**
+3. **MCP for exposing the same tools to external clients**
 
-The platform is designed around a **local-first AI stack**, with FastAPI for the backend, Qdrant for vector retrieval, Ollama for local inference, LangGraph for agent orchestration, and Streamlit for the user interface.
+Documents are loaded page-by-page, scanned pages can fall back to OCR, the text is split into overlapping chunks, embeddings are stored in Qdrant, retrieved candidates are reranked with a cross-encoder, and an Ollama-hosted LLM generates the final grounded answer.
 
----
+The agent can additionally call a calculator, Tavily web search, and on-demand OCR.
 
-# Why DocAgent?
+## Why DocAgent?
 
-Traditional document chat systems generally follow:
+A basic document chatbot is usually:
 
 ```text
 Question
@@ -47,23 +55,23 @@ LLM
 Answer
 ```
 
-DocAgent extends this into an agentic workflow:
+DocAgent adds a decision-making layer:
 
 ```text
 Question
    ↓
 LangGraph Agent
    ↓
- ┌───────────────┬───────────────┬───────────────┬─────────────┐
- │               │               │               │             │
-Retrieval     Calculator      Web Search         OCR
- │               │               │               │
- └───────────────┴───────────────┴───────────────┴─────────────┘
-                         ↓
-                 Grounded Response
+Tool Selection
+   ├── Document Retrieval
+   ├── Calculator
+   ├── Web Search
+   └── OCR
+   ↓
+Grounded Response + Citations + Trace
 ```
 
-This allows the system to select the appropriate tool instead of relying exclusively on retrieved context.
+This separation lets deterministic operations such as retrieval and calculation remain tools instead of being delegated to the language model itself.
 
 ---
 
@@ -73,132 +81,135 @@ This allows the system to select the appropriate tool instead of relying exclusi
 
 ```mermaid
 flowchart TB
-    USER[User]
+    U[User]
 
-    USER --> UI[Streamlit UI]
-    USER --> API[FastAPI REST API]
-    USER --> MCPCLIENT[MCP Client]
-
+    U --> UI[Streamlit UI]
+    U --> API[FastAPI API]
     UI --> API
 
-    API --> INGEST[Document Ingestion]
-    INGEST --> PARSE[Parsing / OCR]
-    PARSE --> CHUNK[Document Chunking]
-    CHUNK --> EMBED[Embedding Generation]
-    EMBED --> VECTOR[(Qdrant)]
-
-    API --> RAG[RAG Pipeline]
-    RAG --> VECTOR
-    VECTOR --> RERANK[Cross Encoder Reranker]
-    RERANK --> LLM[Ollama LLM]
-    LLM --> RAG
-
+    API --> ING[Ingestion]
+    API --> RAG[RAG Query Pipeline]
     API --> AGENT[LangGraph Agent]
 
-    AGENT --> TOOLS[Shared Tool Layer]
+    ING --> LOAD[Load PDF / Image / TXT / MD]
+    LOAD --> OCR[Tesseract OCR when needed]
+    OCR --> CHUNK[Recursive Chunking]
+    CHUNK --> EMB[Ollama Embeddings]
+    EMB --> Q[(Qdrant)]
 
-    TOOLS --> VECTOR
+    RAG --> RET[Vector Retrieval]
+    RET --> Q
+    RET --> RR[Cross-Encoder Reranker]
+    RR --> GEN[Ollama Generation]
+    GEN --> RESP[Grounded Answer + Citations]
+
+    AGENT --> TOOLS[Shared Tool Layer]
+    TOOLS --> RET
     TOOLS --> CALC[Calculator]
     TOOLS --> WEB[Tavily Search]
-    TOOLS --> OCR[Tesseract OCR]
+    TOOLS --> AOCR[On-demand OCR]
 
-    MCPCLIENT --> MCPSERVER[MCP Server]
-    MCPSERVER --> TOOLS
+    MCP[MCP Client] --> SERVER[FastMCP Server]
+    SERVER --> TOOLS
+
+    RESP --> TRACE[JSONL Run Trace]
+    AGENT --> TRACE
 ```
-
----
 
 ## 2. Document Ingestion & Retrieval
 
 ```mermaid
 flowchart LR
-    DOC[Document]
+    D[Uploaded File] --> TYPE{Format}
 
-    DOC --> TYPE{File Type}
+    TYPE -->|PDF| PDF[pypdf]
+    TYPE -->|Image| IMG[Tesseract OCR]
+    TYPE -->|TXT / MD| TXT[Text Loader]
 
-    TYPE -->|PDF| PDF[PDF Parser]
-    TYPE -->|Image| OCR[Tesseract OCR]
-    TYPE -->|TXT / MD| TEXT[Text Parser]
+    PDF --> CHECK{Extracted text < 20 chars?}
+    CHECK -->|Yes| POCR[OCR PDF Page]
+    CHECK -->|No| PLAIN[Extracted Page Text]
 
-    PDF --> CHUNK[Chunking]
-    OCR --> CHUNK
-    TEXT --> CHUNK
+    POCR --> CHUNK[800-char chunks<br/>120-char overlap]
+    PLAIN --> CHUNK
+    IMG --> CHUNK
+    TXT --> CHUNK
 
-    CHUNK --> EMB[Ollama Embeddings]
-    EMB --> QDRANT[(Qdrant)]
+    CHUNK --> EMB[Ollama Embedding]
+    EMB --> STORE[(Qdrant)]
 
-    QUERY[User Query] --> QEMB[Query Embedding]
-    QEMB --> SEARCH[Vector Search]
-    QDRANT --> SEARCH
-
-    SEARCH --> TOP20[Top 20 Candidates]
-    TOP20 --> RERANK[Cross Encoder]
-    RERANK --> TOP5[Top 5 Relevant Passages]
-    TOP5 --> CONTEXT[Grounded Context]
+    Q[User Query] --> QEMB[Query Embedding]
+    QEMB --> SEARCH[Top-K Vector Search]
+    STORE --> SEARCH
+    SEARCH --> CAND[Up to 20 candidates]
+    CAND --> RANK[Cross-Encoder Reranking]
+    RANK --> FINAL[Top 5 chunks]
+    FINAL --> CONTEXT[Grounding Context]
+    CONTEXT --> LLM[Ollama LLM]
+    LLM --> ANSWER[Answer + Citation Metadata]
 ```
 
----
-
-## 3. LangGraph Agent Workflow
+## 3. Agent Tool-Calling Workflow
 
 ```mermaid
 flowchart TD
-    START[User Query] --> AGENT[LangGraph ReAct Agent]
+    START[User Message] --> AGENT[LangGraph ReAct Agent]
+    AGENT --> DECIDE{Need a tool?}
 
-    AGENT --> DECIDE{Select Tool}
+    DECIDE -->|Document question| RET[retrieve_documents]
+    DECIDE -->|Arithmetic| CALC[calculator]
+    DECIDE -->|External information| WEB[web_search]
+    DECIDE -->|Scanned file| OCR[ocr_scan]
+    DECIDE -->|No| FINAL[Final Answer]
 
-    DECIDE -->|Document Evidence| RETRIEVE[retrieve_documents]
-    DECIDE -->|Calculation| CALC[calculator]
-    DECIDE -->|Web Information| SEARCH[web_search]
-    DECIDE -->|Scanned Content| OCR[ocr_scan]
-
-    RETRIEVE --> AGENT
+    RET --> AGENT
     CALC --> AGENT
-    SEARCH --> AGENT
+    WEB --> AGENT
     OCR --> AGENT
 
-    AGENT --> CHECK{Enough Evidence?}
-
+    AGENT --> CHECK{Enough evidence?}
     CHECK -->|No| DECIDE
-    CHECK -->|Yes| GENERATE[Generate Response]
+    CHECK -->|Yes| FINAL
 
-    GENERATE --> CITATIONS[Citations]
-    CITATIONS --> TRACE[Run Trace]
-    TRACE --> END[Final Response]
+    RET --> CITE[Chunk IDs + metadata]
+    CITE --> FINAL
+    FINAL --> TRACE[Run ID + tool-call trace]
 ```
 
----
-
-## 4. MCP Tool Architecture
+## 4. MCP Tool Exposure
 
 ```mermaid
 sequenceDiagram
-    participant Client as MCP Client
-    participant Server as DocAgent MCP Server
-    participant Tools as Shared Tools
-    participant Qdrant as Qdrant
-    participant Web as Tavily
-    participant Files as Documents
+    participant C as MCP Client
+    participant S as DocAgent FastMCP
+    participant T as Shared Tools
+    participant Q as Qdrant
+    participant W as Tavily
+    participant F as Server Files
 
-    Client->>Server: Tool Request
-    Server->>Tools: Execute Tool
+    C->>S: Call tool
 
     alt retrieve_documents
-        Tools->>Qdrant: Vector Search
-        Qdrant-->>Tools: Relevant Chunks
-    else web_search
-        Tools->>Web: Search Query
-        Web-->>Tools: Search Results
-    else ocr_scan
-        Tools->>Files: Read Document
-        Files-->>Tools: Document Data
-        Tools-->>Tools: OCR Processing
+        S->>T: retrieve_documents(query, doc_id?)
+        T->>Q: Vector search + filtering
+        Q-->>T: Candidate chunks
+        T-->>S: Ranked document evidence
     else calculator
-        Tools-->>Tools: Evaluate Expression
+        S->>T: calculator(expression)
+        T-->>S: Safe arithmetic result
+    else web_search
+        S->>T: web_search(query)
+        T->>W: Tavily search
+        W-->>T: Search results
+        T-->>S: Web evidence
+    else ocr_scan
+        S->>T: ocr_scan(file_path, page)
+        T->>F: Read file
+        T-->>T: Tesseract OCR
+        T-->>S: Extracted text
     end
 
-    Tools-->>Server: Tool Result
-    Server-->>Client: Structured Response
+    S-->>C: Structured tool result
 ```
 
 ---
@@ -207,11 +218,17 @@ sequenceDiagram
 
 ### Agentic RAG
 
-A LangGraph-powered agent can dynamically choose between document retrieval and auxiliary tools depending on the query.
+LangGraph orchestrates a ReAct-style loop where the model can call the appropriate tool before producing a final response.
 
-### Multi-format Document Processing
+### Grounded Document QA
 
-Supports:
+The direct RAG path retrieves relevant chunks, reranks them, and asks the LLM to answer **only from the supplied context**.
+
+Responses expose citation metadata and a `grounded` flag.
+
+### Multi-format Ingestion
+
+Supported uploads:
 
 * PDF
 * PNG
@@ -221,156 +238,81 @@ Supports:
 * TXT
 * Markdown
 
-### Vector Retrieval
+### OCR Fallback
 
-Documents are chunked, embedded and stored in **Qdrant** for semantic retrieval.
+PDF pages with less than the configured minimum extractable text are treated as scanned pages and passed through Tesseract OCR.
 
-### Reranking
+### Two-stage Retrieval
 
-Retrieved candidates are passed through a **cross-encoder reranker** to improve the quality of the final context supplied to the generation layer.
+```text
+Query
+  ↓
+Ollama embedding
+  ↓
+Qdrant similarity search
+  ↓
+Up to 20 candidates
+  ↓
+Cross-encoder reranking
+  ↓
+Top 5 passages
+```
 
-### Local LLM Inference
+### Local-first Inference
 
-Ollama provides local inference for:
-
-* chat generation
-* document embeddings
+Ollama provides the chat model and embedding model, allowing the primary RAG workflow to run locally.
 
 ### MCP Integration
 
-DocAgent exposes its tool layer through **FastMCP**, allowing compatible MCP clients to interact with the system.
+The same tools used by the LangGraph agent are exposed through FastMCP so compatible MCP clients can call DocAgent capabilities directly.
 
-### OCR
+### Traceable Runs
 
-Scanned documents and images can be processed through **Tesseract OCR**.
+Queries and agent executions are written to daily JSONL trace files with run IDs, events, results, and latency information.
 
-### Web Search
+Optional LangSmith tracing can be enabled through environment variables.
 
-The agent can optionally use **Tavily** for external web search.
+### Dockerized Stack
 
-### Structured Tracing
+Docker Compose provides:
 
-Agent and RAG executions can be recorded as structured JSONL traces for debugging and observability.
-
-### Containerized Deployment
-
-The application includes Docker and Docker Compose configuration for running the backend, vector database, Ollama and Streamlit services.
-
----
-
-# Technology Stack
-
-| Layer              | Technology                            |
-| ------------------ | ------------------------------------- |
-| Language           | Python                                |
-| API                | FastAPI                               |
-| Validation         | Pydantic v2                           |
-| Agent Framework    | LangGraph                             |
-| LLM Framework      | LangChain                             |
-| LLM Runtime        | Ollama                                |
-| Vector Database    | Qdrant                                |
-| Embeddings         | Ollama                                |
-| Reranking          | Sentence Transformers / Cross Encoder |
-| OCR                | Tesseract                             |
-| Tool Protocol      | MCP / FastMCP                         |
-| Web Search         | Tavily                                |
-| Frontend           | Streamlit                             |
-| Database Layer     | SQLAlchemy                            |
-| Containerization   | Docker                                |
-| Orchestration      | Docker Compose                        |
-| Testing            | Pytest                                |
-| CI/CD              | GitHub Actions                        |
-| Container Registry | GitHub Container Registry             |
+* FastAPI backend
+* Streamlit frontend
+* Qdrant
+* Ollama
 
 ---
 
-# RAG Pipeline
+# Tooling
 
-DocAgent follows a multi-stage retrieval pipeline:
+| Tool                 | Purpose                                    |
+| -------------------- | ------------------------------------------ |
+| `retrieve_documents` | Search and rerank ingested document chunks |
+| `calculator`         | Safely evaluate basic arithmetic           |
+| `web_search`         | Search the public web through Tavily       |
+| `ocr_scan`           | OCR an image or a specific PDF page        |
+
+The calculator uses Python's AST parser and permits only arithmetic operations:
 
 ```text
-Document
-   │
-   ▼
-Parsing / OCR
-   │
-   ▼
-Chunking
-   │
-   ▼
-Embedding Generation
-   │
-   ▼
-Qdrant Vector Store
-   │
-   ▼
-Semantic Retrieval
-   │
-   ▼
-Top 20 Candidates
-   │
-   ▼
-Cross-Encoder Reranking
-   │
-   ▼
-Top 5 Passages
-   │
-   ▼
-LLM Generation
-   │
-   ▼
-Grounded Answer + Citations
++  -  *  /  **  %
+()
 ```
 
-The default retrieval configuration uses:
-
-```text
-TOP_K_RETRIEVE = 20
-TOP_K_RERANK   = 5
-```
-
----
-
-# Agent Tools
-
-The agent operates through a shared tool layer.
-
-## `retrieve_documents`
-
-Retrieves relevant chunks from the Qdrant vector store.
-
-Returns document context and associated metadata for grounded generation.
-
-## `calculator`
-
-Performs arithmetic calculations required during agent execution.
-
-## `web_search`
-
-Uses Tavily to retrieve information from the public web.
-
-Requires:
-
-```env
-TAVILY_API_KEY=
-```
-
-## `ocr_scan`
-
-Processes image or scanned PDF content through OCR.
+Function calls, variable references, and arbitrary Python execution are not allowed.
 
 ---
 
 # API
 
-DocAgent exposes a FastAPI REST interface.
+DocAgent exposes a FastAPI REST API.
 
-| Method | Endpoint      | Description                |
-| ------ | ------------- | -------------------------- |
-| `GET`  | `/health`     | Service health check       |
-| `POST` | `/ingest`     | Ingest and index documents |
-| `POST` | `/query`      | Run grounded RAG           |
-| `POST` | `/agent/chat` | Run the LangGraph agent    |
+| Method | Endpoint      | Description                                       |
+| ------ | ------------- | ------------------------------------------------- |
+| GET    | `/health`     | Check API, Qdrant, and Ollama availability        |
+| POST   | `/ingest`     | Upload, parse, chunk, embed, and index a document |
+| POST   | `/query`      | Run the direct grounded RAG pipeline              |
+| POST   | `/agent/chat` | Run the LangGraph agent                           |
 
 Interactive API documentation:
 
@@ -378,50 +320,45 @@ Interactive API documentation:
 http://localhost:8000/docs
 ```
 
----
+## Example Requests
 
-# Example API Usage
-
-## Ingest a document
+### Ingest
 
 ```bash
 curl -X POST "http://localhost:8000/ingest" \
   -F "file=@document.pdf"
 ```
 
-## Query the knowledge base
+### Direct RAG query
 
 ```bash
 curl -X POST "http://localhost:8000/query" \
   -H "Content-Type: application/json" \
   -d '{
-    "question": "What does the document say about the deployment process?"
+    "question": "What does the document say about deployment?"
   }'
 ```
 
-## Run the agent
+### Document-scoped query
+
+```bash
+curl -X POST "http://localhost:8000/query" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "question": "Summarize the deployment process.",
+    "doc_id": "DOCUMENT_ID"
+  }'
+```
+
+### Agent chat
 
 ```bash
 curl -X POST "http://localhost:8000/agent/chat" \
   -H "Content-Type: application/json" \
   -d '{
-    "message": "Find the relevant information and summarize it."
+    "message": "Find the relevant information and calculate the total."
   }'
 ```
-
----
-
-# MCP Server
-
-Start the MCP server with:
-
-```bash
-python -m app.mcp_server
-```
-
-The MCP layer exposes the same core tools used by the LangGraph agent.
-
-This keeps the tool implementation centralized while allowing external MCP-compatible clients to interact with DocAgent.
 
 ---
 
@@ -434,36 +371,40 @@ git clone https://github.com/hardikkaurani/DocAgent.git
 cd DocAgent
 ```
 
-## 2. Configure Environment
+## 2. Configure environment
 
 ```bash
 cp .env.example .env
 ```
 
-Configure the required environment variables.
-
-Example:
+Example configuration:
 
 ```env
 OLLAMA_BASE_URL=http://localhost:11434
-
 OLLAMA_LLM_MODEL=llama3.1
 OLLAMA_EMBED_MODEL=nomic-embed-text
 
 QDRANT_URL=http://localhost:6333
 QDRANT_COLLECTION=docagent_chunks
 
+RERANKER_MODEL=cross-encoder/ms-marco-MiniLM-L-6-v2
+
 TOP_K_RETRIEVE=20
 TOP_K_RERANK=5
 
 TAVILY_API_KEY=
+LANGCHAIN_API_KEY=
+LANGCHAIN_PROJECT=docagent
+
+UPLOAD_DIR=./data/uploads
+RUNS_DIR=./runs
 ```
 
----
+`TAVILY_API_KEY` is optional. Without it, live web search is unavailable to the agent.
 
-# Docker Setup
+## 3. Docker
 
-Start the infrastructure:
+Start the full stack:
 
 ```bash
 docker compose up -d
@@ -475,7 +416,7 @@ Pull the required Ollama models:
 ./scripts/pull_ollama_models.sh
 ```
 
-Available services:
+Services:
 
 | Service   | Address                      |
 | --------- | ---------------------------- |
@@ -485,9 +426,7 @@ Available services:
 | Qdrant    | `http://localhost:6333`      |
 | Ollama    | `http://localhost:11434`     |
 
----
-
-# Local Development
+## 4. Local development
 
 Create a virtual environment:
 
@@ -520,54 +459,75 @@ Start Streamlit:
 streamlit run streamlit_app/app.py
 ```
 
-For OCR functionality, ensure **Tesseract** and **Poppler** are installed and available on the system PATH.
+For OCR support, install **Tesseract** and **Poppler** and make sure both are available on the system `PATH`.
+
+---
+
+# MCP Server
+
+DocAgent exposes the shared tool layer through FastMCP.
+
+Start the MCP server:
+
+```bash
+python -m app.mcp_server
+```
+
+Available MCP operations:
+
+* `calculator_tool`
+* `retrieve_documents_tool`
+* `web_search_tool`
+* `ocr_scan_tool`
+
+The MCP server does not reimplement the underlying functionality. It reuses the same tool functions used by the LangGraph agent.
 
 ---
 
 # Testing
 
-Run the complete test suite:
+Run:
 
 ```bash
 pytest
 ```
 
-The test suite covers areas including:
+The repository includes tests for:
 
-* document chunking
-* request/response schemas
-* API behavior
-* ingestion and retrieval
-* agent behavior
+* schema validation
+* chunking behavior
 * citation extraction
+* ingest/query API behavior
 
-Tests that require external services can gracefully skip when those services are unavailable.
+Tests requiring external infrastructure can skip when the relevant services are unavailable.
 
 ---
 
 # Observability
 
-DocAgent includes structured execution tracing.
+Every query and agent execution receives a unique run ID.
 
-Run information can be stored as JSONL:
+Local trace files are written as:
 
 ```text
 runs/
-└── <date>.jsonl
+└── YYYY-MM-DD.jsonl
 ```
 
-Traces can contain information such as:
+A trace can contain:
 
-* retrieved chunks
-* agent tool calls
-* execution metadata
-* latency information
-* generated responses
+* input payload
+* retrieval events
+* reranking events
+* tool calls
+* generated result
+* latency
+* run ID
 
-Optional LangSmith integration can be configured through:
+Optional LangSmith integration:
 
 ```env
-LANGCHAIN_API_KEY=
+LANGCHAIN_API_KEY=...
 LANGCHAIN_PROJECT=docagent
 ```
 
@@ -577,116 +537,116 @@ LANGCHAIN_PROJECT=docagent
 
 ```text
 DocAgent/
-│
 ├── app/
 │   ├── agent/
 │   │   ├── graph.py
-│   │   └── tools/
-│   │
+│   │   └── tools.py
 │   ├── api/
-│   │   └── routes/
-│   │
+│   │   ├── routes_agent.py
+│   │   ├── routes_health.py
+│   │   ├── routes_ingest.py
+│   │   └── routes_query.py
 │   ├── generation/
+│   │   ├── llm.py
+│   │   └── qa_chain.py
 │   ├── ingestion/
+│   │   ├── chunking.py
+│   │   ├── loaders.py
+│   │   └── ocr.py
 │   ├── retrieval/
+│   │   ├── reranker.py
+│   │   └── retriever.py
 │   ├── tracing/
+│   │   └── tracer.py
 │   ├── vectorstore/
-│   │
+│   │   ├── embeddings.py
+│   │   └── qdrant_store.py
 │   ├── config.py
 │   ├── main.py
 │   ├── mcp_server.py
 │   └── schemas.py
-│
 ├── streamlit_app/
-│
+│   └── app.py
 ├── tests/
-│
 ├── scripts/
-│
+│   └── pull_ollama_models.sh
 ├── data/
-│
 ├── Dockerfile
 ├── Dockerfile.streamlit
 ├── docker-compose.yml
 ├── requirements.txt
 ├── requirements-dev.txt
 ├── .env.example
-└── LICENSE
+├── .gitignore
+├── LICENSE
+└── README.md
 ```
 
 ---
 
-# Engineering Highlights
+# Technology Stack
 
-### Modular architecture
-
-The backend separates:
-
-```text
-API
- ↓
-Services
- ↓
-Retrieval / Generation
- ↓
-Agent / Tools
- ↓
-Infrastructure
-```
-
-This keeps the agent, retrieval system, vector store and API boundaries independent.
-
-### Shared tool execution
-
-The LangGraph agent and MCP server consume the same underlying tools.
-
-```text
-               ┌── LangGraph Agent
-Shared Tools ──┤
-               └── MCP Server
-```
-
-This avoids maintaining duplicate tool implementations.
-
-### Retrieval quality
-
-The retrieval layer combines:
-
-```text
-Vector Similarity
-       ↓
-Candidate Retrieval
-       ↓
-Cross Encoder
-       ↓
-Relevant Context
-```
-
-### Local-first AI
-
-The primary LLM and embedding runtime is Ollama, allowing the system to operate without requiring a hosted inference provider for its core workflow.
+| Layer               | Technology                          |
+| ------------------- | ----------------------------------- |
+| Language            | Python                              |
+| API                 | FastAPI                             |
+| Validation          | Pydantic v2                         |
+| Agent orchestration | LangGraph                           |
+| LLM integration     | LangChain + Ollama                  |
+| LLM runtime         | Ollama                              |
+| Embeddings          | Ollama                              |
+| Vector database     | Qdrant                              |
+| Reranking           | Sentence Transformers Cross-Encoder |
+| PDF parsing         | pypdf                               |
+| OCR                 | Tesseract + pdf2image               |
+| Web search          | Tavily                              |
+| Tool protocol       | MCP / FastMCP                       |
+| Frontend            | Streamlit                           |
+| HTTP client         | HTTPX                               |
+| Testing             | Pytest                              |
+| Containers          | Docker + Docker Compose             |
+| CI/CD               | GitHub Actions                      |
 
 ---
 
-# CI/CD
+# Design Principles
 
-The repository includes GitHub Actions automation for engineering workflows and Docker image publishing.
+### Ground first, generate second
 
-Container images can be published through **GitHub Container Registry (GHCR)**.
+Direct RAG answers are generated from retrieved context. When the context is insufficient, the system can return an ungrounded response rather than pretending the evidence exists.
+
+### Explicit tool boundaries
+
+Retrieval, arithmetic, web search, and OCR are explicit tool calls, making agent behavior easier to inspect and trace.
+
+### One tool layer, multiple interfaces
+
+The LangGraph agent and MCP server reuse the same underlying implementations.
+
+### Local-first by default
+
+Ollama handles the primary LLM and embedding workloads while Qdrant provides vector storage and retrieval.
+
+### Evidence stays attached
+
+Chunks retain:
 
 ```text
-Git Push
-   ↓
-GitHub Actions
-   ↓
-Build
-   ↓
-Test
-   ↓
-Docker Image
-   ↓
-GHCR
+chunk_id
+doc_id
+filename
+page
+text
+score
 ```
+
+This allows the application to expose the evidence associated with generated answers.
+
+---
+
+# License
+
+MIT License. See [`LICENSE`](LICENSE) for the complete license text.
 
 ---
 
@@ -694,21 +654,11 @@ GHCR
 
 ## Hardik Kaurani
 
-**Software Developer | AI & Backend Engineering | RAG | RL & Open Source**
+Software Developer focused on AI, backend engineering, RAG systems, and open source.
 
-GitHub:
-https://github.com/hardikkaurani
+GitHub: https://github.com/hardikkaurani
 
-Repository:
-https://github.com/hardikkaurani/DocAgent
-
----
-
-# License
-
-MIT License.
-
-See [`LICENSE`](LICENSE) for the complete license text.
+Repository: https://github.com/hardikkaurani/DocAgent
 
 ---
 
