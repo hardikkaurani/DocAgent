@@ -82,3 +82,9 @@ poppler` on macOS).
 - `POST /query` — `{"question": "...", "doc_id": "optional"}` → grounded,
   Pydantic-validated answer with citations (`AnswerResponse`). No tool use.
 - `POST /agent/chat` — `{"message": "...", "doc_id": "optional"}` → LangGraph
+  agent response, may call `retrieve_documents`, `calculator`, `web_search`,
+  `ocr_scan` across multiple steps. Returns citations + a tool-call trace.
+- `GET /health` — reports whether Qdrant and Ollama are reachable.
+
+## MCP server
+
