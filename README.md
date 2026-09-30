@@ -52,3 +52,9 @@ docker compose up -d qdrant ollama backend streamlit
 ```
 
 Then open:
+- Streamlit UI: http://localhost:8501
+- API docs: http://localhost:8000/docs
+
+> **macOS tip:** running Ollama natively (`brew install ollama`, then `ollama
+> serve`) is noticeably faster than the containerized `ollama` service since
+> it gets Metal acceleration. If you do that, stop the `ollama` service in
