@@ -88,3 +88,9 @@ poppler` on macOS).
 
 ## MCP server
 
+The same four tools are exposed as an MCP server for external MCP clients
+(e.g. Claude Desktop):
+
+```bash
+python -m app.mcp_server
+```
