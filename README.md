@@ -46,3 +46,9 @@ Streamlit, Docker Compose.
 ## Quickstart (Docker Compose — easiest)
 
 ```bash
+cp .env.example .env          # edit if you want a different model or a Tavily key
+docker compose up -d qdrant ollama backend streamlit
+./scripts/pull_ollama_models.sh   # pulls the LLM + embedding model into Ollama
+```
+
+Then open:
