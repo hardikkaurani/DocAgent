@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+data/uploads/*
+!data/uploads/.gitkeep
+runs/*.jsonl
+qdrant_storage/
+ollama_data/
+.DS_Store
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.claude/
