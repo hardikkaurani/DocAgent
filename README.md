@@ -40,3 +40,9 @@ inference, and observability, all running fully offline via Ollama.
 ## Tech stack
 Python, FastAPI, Pydantic v2, LangChain + LangGraph, Ollama (local LLM +
 embeddings), Qdrant (vector DB), a small HF `sentence-transformers`
+cross-encoder for reranking, Tesseract OCR, MCP (Model Context Protocol),
+Streamlit, Docker Compose.
+
+## Quickstart (Docker Compose — easiest)
+
+```bash
