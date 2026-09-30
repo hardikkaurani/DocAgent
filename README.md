@@ -10,3 +10,9 @@ QA endpoint, or via an agent that can also call a calculator, search the web,
 and OCR documents on demand.
 
 Built for ML/GenAI engineer portfolios: RAG, agents, Document AI, local
+inference, and observability, all running fully offline via Ollama.
+
+## Architecture
+
+```
+                 ┌─────────────┐        ┌──────────────┐
