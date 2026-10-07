@@ -1,4 +1,4 @@
-# DocAgent
+# DocAgent.
 
 <p align="center">
   <strong>Agentic Document Intelligence with RAG, LangGraph & MCP</strong>
