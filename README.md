@@ -652,7 +652,7 @@ MIT License. See [`LICENSE`](LICENSE) for the complete license text.
 
 # Author
 
-## Hardik Kaurani
+## Hardik Kaurani.
 
 Software Developer focused on AI, backend engineering, RAG systems, and open source.
 
