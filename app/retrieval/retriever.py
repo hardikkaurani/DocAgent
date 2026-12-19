@@ -15,7 +15,9 @@ class RetrievedChunk:
     score: float
 
 
-def retrieve(question: str, doc_id: str | None = None, top_k: int | None = None) -> list[RetrievedChunk]:
+def retrieve(
+    question: str, doc_id: str | None = None, top_k: int | None = None
+) -> list[RetrievedChunk]:
     settings = get_settings()
     top_k = top_k or settings.top_k_retrieve
     vector = embed_query(question)
@@ -30,4 +32,5 @@ def retrieve(question: str, doc_id: str | None = None, top_k: int | None = None)
             score=p.score,
         )
         for p in points
+        if p.payload
     ]

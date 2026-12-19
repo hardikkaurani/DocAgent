@@ -18,15 +18,23 @@ def _point_id(chunk_id: str) -> str:
 
 
 def ensure_collection(vector_size: int) -> None:
+    if vector_size <= 0:
+        raise ValueError("vector_size must be positive")
     settings = get_settings()
     client = get_client()
     if client.collection_exists(settings.qdrant_collection):
+        info = client.get_collection(settings.qdrant_collection)
+        vectors_cfg = getattr(getattr(info, "config", None), "params", None)
+        vectors = getattr(vectors_cfg, "vectors", None)
+        existing_size = getattr(vectors, "size", None)
+        if isinstance(existing_size, int) and existing_size != vector_size:
+            raise ValueError(
+                f"Vector dimension mismatch: collection expects {existing_size}, got {vector_size}"
+            )
         return
     client.create_collection(
         collection_name=settings.qdrant_collection,
-        vectors_config=qmodels.VectorParams(
-            size=vector_size, distance=qmodels.Distance.COSINE
-        ),
+        vectors_config=qmodels.VectorParams(size=vector_size, distance=qmodels.Distance.COSINE),
     )
 
 
@@ -35,9 +43,23 @@ def upsert_chunks(
     vectors: list[list[float]],
     filename: str,
 ) -> None:
+    if len(chunks) != len(vectors):
+        raise ValueError(
+            f"Chunk count ({len(chunks)}) does not match vector count ({len(vectors)})"
+        )
     if not chunks:
         return
-    ensure_collection(vector_size=len(vectors[0]))
+
+    vector_size = len(vectors[0])
+    if vector_size == 0:
+        raise ValueError("Embedding vectors must be non-empty")
+    for idx, vec in enumerate(vectors):
+        if len(vec) != vector_size:
+            raise ValueError(
+                f"Vector dimension mismatch at index {idx}: expected {vector_size}, got {len(vec)}"
+            )
+
+    ensure_collection(vector_size=vector_size)
     settings = get_settings()
     points = [
         qmodels.PointStruct(
@@ -61,6 +83,11 @@ def search(
     top_k: int,
     doc_id: str | None = None,
 ) -> list[qmodels.ScoredPoint]:
+    if not query_vector:
+        raise ValueError("query_vector must be non-empty")
+    if top_k <= 0:
+        raise ValueError("top_k must be positive")
+
     settings = get_settings()
     client = get_client()
     if not client.collection_exists(settings.qdrant_collection):

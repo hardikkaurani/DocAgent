@@ -3,12 +3,15 @@ validated against a Pydantic schema with one repair retry if the model's JSON
 doesn't parse (Ollama's JSON mode is best-effort, not a guaranteed schema)."""
 
 import json
+import logging
 
 from pydantic import BaseModel, ValidationError
 
 from app.generation.llm import get_llm
 from app.retrieval.retriever import RetrievedChunk
 from app.schemas import AnswerResponse, Citation
+
+logger = logging.getLogger(__name__)
 
 SYSTEM_PROMPT = """You are a document question-answering assistant. Answer the \
 user's question using ONLY the information in the provided context chunks. \
@@ -51,7 +54,7 @@ def answer_question(question: str, chunks: list[RetrievedChunk]) -> AnswerRespon
 
     raw: _RawAnswer | None = None
     last_error: Exception | None = None
-    for attempt in range(2):
+    for _ in range(2):
         response = llm.invoke(messages)
         try:
             raw = _parse(response.content)
@@ -62,19 +65,23 @@ def answer_question(question: str, chunks: list[RetrievedChunk]) -> AnswerRespon
             messages.append(
                 (
                     "human",
-                    "That was not valid JSON matching the required schema. "
-                    "Respond again with ONLY the JSON object.",
+                    (
+                        "That was not valid JSON matching the required schema. "
+                        "Respond again with ONLY the JSON object."
+                    ),
                 )
             )
 
     if raw is None:
+        logger.warning("Structured generation failed after retry: %s", last_error)
         return AnswerResponse(
-            answer=f"Generation failed to produce valid structured output: {last_error}",
+            answer="Generation failed to produce valid structured output.",
             citations=[],
             grounded=False,
         )
 
     by_id = {c.chunk_id: c for c in chunks}
+    unique_ids = dict.fromkeys(raw.citation_chunk_ids)
     citations = [
         Citation(
             chunk_id=c.chunk_id,
@@ -84,7 +91,8 @@ def answer_question(question: str, chunks: list[RetrievedChunk]) -> AnswerRespon
             text=c.text,
             score=c.score,
         )
-        for cid in raw.citation_chunk_ids
+        for cid in unique_ids
         if (c := by_id.get(cid)) is not None
     ]
-    return AnswerResponse(answer=raw.answer, citations=citations, grounded=raw.grounded)
+    grounded = bool(raw.grounded and citations)
+    return AnswerResponse(answer=raw.answer, citations=citations, grounded=grounded)
