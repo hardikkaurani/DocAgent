@@ -17,7 +17,8 @@ if "messages" not in st.session_state:
 with st.sidebar:
     st.header("Documents")
     uploaded = st.file_uploader(
-        "Upload a PDF, image, or text file", type=["pdf", "png", "jpg", "jpeg", "tiff", "bmp", "txt", "md"]
+        "Upload a PDF, image, or text file",
+        type=["pdf", "png", "jpg", "jpeg", "tiff", "bmp", "txt", "md"],
     )
     if uploaded and st.button("Ingest"):
         with st.spinner("Ingesting (chunking + embedding + OCR if needed)..."):
@@ -46,9 +47,7 @@ with st.sidebar:
 
     st.divider()
     mode = st.radio("Mode", ["Simple RAG (/query)", "Agent (/agent/chat, tools)"])
-    scope = st.selectbox(
-        "Scope", ["All documents"] + list(st.session_state.doc_ids.keys())
-    )
+    scope = st.selectbox("Scope", ["All documents"] + list(st.session_state.doc_ids.keys()))
 
 for msg in st.session_state.messages:
     with st.chat_message(msg["role"]):
@@ -90,7 +89,7 @@ if question:
                     )
                 resp.raise_for_status()
                 body = resp.json()
-            except Exception as exc:
+            except (httpx.HTTPError, ValueError) as exc:
                 st.error(f"Request failed: {exc}")
                 body = None
 
@@ -101,7 +100,9 @@ if question:
             if citations:
                 with st.expander(f"{len(citations)} citation(s)"):
                     for c in citations:
-                        st.markdown(f"**{c['filename']}** (page {c['page']}, score {c['score']:.3f})")
+                        st.markdown(
+                            f"**{c['filename']}** (page {c['page']}, score {c['score']:.3f})"
+                        )
                         st.caption(c["text"])
             if tool_calls:
                 with st.expander(f"{len(tool_calls)} tool call(s)"):

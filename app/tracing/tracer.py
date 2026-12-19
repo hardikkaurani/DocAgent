@@ -7,7 +7,7 @@ import json
 import os
 import time
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from app.config import get_settings
@@ -33,7 +33,9 @@ class RunTracer:
         self.start = time.perf_counter()
 
     def log_event(self, name: str, data: dict) -> None:
-        self.events.append({"event": name, "data": data, "t_ms": (time.perf_counter() - self.start) * 1000})
+        self.events.append(
+            {"event": name, "data": data, "t_ms": (time.perf_counter() - self.start) * 1000}
+        )
 
     def finish(self, result: dict) -> None:
         settings = get_settings()
@@ -42,12 +44,12 @@ class RunTracer:
         record = {
             "run_id": self.run_id,
             "kind": self.kind,
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "timestamp": datetime.now(UTC).isoformat(),
             "input": self.payload,
             "events": self.events,
             "result": result,
             "latency_ms": (time.perf_counter() - self.start) * 1000,
         }
-        log_file = runs_dir / f"{datetime.now(timezone.utc):%Y-%m-%d}.jsonl"
-        with open(log_file, "a") as f:
+        log_file = runs_dir / f"{datetime.now(UTC):%Y-%m-%d}.jsonl"
+        with open(log_file, "a", encoding="utf-8") as f:
             f.write(json.dumps(record) + "\n")
