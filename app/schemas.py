@@ -12,8 +12,8 @@ class IngestResponse(BaseModel):
 
 
 class QueryRequest(BaseModel):
-    question: str
-    doc_id: str | None = None
+    question: str = Field(..., min_length=1, max_length=10_000)
+    doc_id: str | None = Field(default=None, max_length=128)
 
 
 class Citation(BaseModel):
@@ -41,13 +41,14 @@ class ToolCallLog(BaseModel):
 
 
 class AgentChatRequest(BaseModel):
-    message: str
-    doc_id: str | None = None
+    message: str = Field(..., min_length=1, max_length=10_000)
+    doc_id: str | None = Field(default=None, max_length=128)
 
 
 class AgentChatResponse(BaseModel):
     answer: str
     citations: list[Citation] = Field(default_factory=list)
+    retrieved_citations: list[Citation] = Field(default_factory=list)
     tool_calls: list[ToolCallLog] = Field(default_factory=list)
     run_id: str
 
