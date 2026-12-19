@@ -6,7 +6,7 @@ from functools import lru_cache
 from langchain_core.messages import AIMessage, ToolMessage
 from langgraph.prebuilt import create_react_agent
 
-from app.agent.tools import AGENT_TOOLS
+from app.agent.tools import AGENT_TOOLS, reset_scoped_doc_id, set_scoped_doc_id
 from app.generation.llm import get_llm
 from app.schemas import ToolCallLog
 
@@ -37,13 +37,21 @@ def get_agent():
     return create_react_agent(llm, AGENT_TOOLS, prompt=SYSTEM_PROMPT)
 
 
-def run_agent(message: str) -> tuple[str, list[ToolCallLog]]:
+def run_agent(message: str, doc_id: str | None = None) -> tuple[str, list[ToolCallLog]]:
     agent = get_agent()
     tool_calls: list[ToolCallLog] = []
     pending: dict[str, tuple[str, dict, float]] = {}
 
-    start = time.perf_counter()
-    result = agent.invoke({"messages": [("human", message)]})
+    prompt_message = message
+    if doc_id:
+        prompt_message = f"[Scoped to document doc_id={doc_id}]\n{message}"
+
+    token = set_scoped_doc_id(doc_id)
+    try:
+        result = agent.invoke({"messages": [("human", prompt_message)]})
+    finally:
+        reset_scoped_doc_id(token)
+
     messages = result["messages"]
 
     for msg in messages:
