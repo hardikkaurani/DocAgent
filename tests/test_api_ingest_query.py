@@ -15,13 +15,16 @@ def _services_available() -> bool:
         httpx.get(f"{settings.qdrant_url}/collections", timeout=1.0).raise_for_status()
         httpx.get(f"{settings.ollama_base_url}/api/tags", timeout=1.0).raise_for_status()
         return True
-    except Exception:
+    except (httpx.HTTPError, OSError):
         return False
 
 
-pytestmark = pytest.mark.skipif(
-    not _services_available(), reason="requires live Qdrant + Ollama (docker compose up)"
-)
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.skipif(
+        not _services_available(), reason="requires live Qdrant + Ollama (docker compose up)"
+    ),
+]
 
 
 @pytest.fixture
