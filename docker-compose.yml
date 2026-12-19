@@ -1,20 +1,32 @@
 services:
   qdrant:
-    image: qdrant/qdrant:latest
+    image: qdrant/qdrant:v1.13.4
     ports:
       - "6333:6333"
     volumes:
       - qdrant_storage:/qdrant/storage
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/6333' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
-  # Optional turnkey Ollama. On macOS, running Ollama natively (brew install
-  # ollama) is faster (Metal acceleration) - point OLLAMA_BASE_URL at
+  # Optional turnkey Ollama. On macOS/Windows, running Ollama natively is faster
+  # (GPU/Metal acceleration) - point OLLAMA_BASE_URL at
   # http://host.docker.internal:11434 and remove this service if you do.
   ollama:
-    image: ollama/ollama:latest
+    image: ollama/ollama:0.5.7
     ports:
       - "11434:11434"
     volumes:
       - ollama_data:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
 
   backend:
     build:
@@ -23,7 +35,8 @@ services:
     ports:
       - "8000:8000"
     env_file:
-      - .env
+      - path: .env
+        required: false
     environment:
       - QDRANT_URL=http://qdrant:6333
       - OLLAMA_BASE_URL=http://ollama:11434
@@ -31,8 +44,16 @@ services:
       - ./data/uploads:/app/data/uploads
       - ./runs:/app/runs
     depends_on:
-      - qdrant
-      - ollama
+      qdrant:
+        condition: service_healthy
+      ollama:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
 
   streamlit:
     build:
@@ -43,7 +64,8 @@ services:
     environment:
       - BACKEND_URL=http://backend:8000
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
 
 volumes:
   qdrant_storage:
