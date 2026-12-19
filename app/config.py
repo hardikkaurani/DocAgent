@@ -26,6 +26,11 @@ class Settings(BaseSettings):
     upload_dir: str = "./data/uploads"
     runs_dir: str = "./runs"
 
+    max_upload_size_bytes: int = 25 * 1024 * 1024  # 25 MiB
+    max_pdf_pages: int = 200
+    max_image_pixels: int = 40_000_000  # 40 MP
+    ocr_dpi: int = 200
+
 
 @lru_cache
 def get_settings() -> Settings:
